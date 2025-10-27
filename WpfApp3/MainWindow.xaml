@@ -1,0 +1,37 @@
+﻿<Window x:Class="WpfApp3.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Кредитный калькулятор" Height="600" Width="800">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="10">
+            <Button x:Name="LoadFromUrlBtn" Content="Загрузить с URL" Click="LoadFromUrlBtn_Click" Margin="0,0,10,10"/>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                <TextBox x:Name="AmountBox" Width="100" Margin="0,0,10,0" Text="500000"/>
+                <TextBox x:Name="MonthsBox" Width="100" Margin="0,0,10,0" Text="60"/>
+                <ComboBox x:Name="PaymentType" Width="150" SelectedIndex="0">
+                    <ComboBoxItem>Аннуитетный</ComboBoxItem>
+                    <ComboBoxItem>Дифференцированный</ComboBoxItem>
+                </ComboBox>
+                <Button x:Name="CalcBtn" Content="Рассчитать" Click="CalcBtn_Click" Margin="0,0,10,0"/>
+            </StackPanel>
+            <TextBlock x:Name="StatusText" Text="Готово" Foreground="Green"/>
+        </StackPanel>
+
+        <DataGrid x:Name="OffersGrid" Grid.Row="1" Margin="10" AutoGenerateColumns="False" ItemsSource="{Binding Offers}">
+            <DataGrid.Columns>
+                <DataGridTextColumn Header="Банк" Binding="{Binding Bank}" Width="150" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Продукт" Binding="{Binding Product}" Width="120" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Ставка (min-max) %" Binding="{Binding RateRange}" Width="110" SortMemberPath="MinRate" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Ежемесячный платёж, ₽" Binding="{Binding MonthlyPayment}" Width="140" SortMemberPath="MinMonthlyPayment" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Переплата, ₽" Binding="{Binding Overpay}" Width="120" SortMemberPath="MinOverpay" IsReadOnly="True"/>
+                <DataGridTextColumn Header="Ссылка" Binding="{Binding Link}" Width="200" IsReadOnly="False" />
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</Window>
