@@ -1,0 +1,168 @@
+<UserControl x:Class="NPK.CreditCalculator.App.Views.AnalyticsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:NPK.CreditCalculator.App.Controls">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Параметры анализа -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="18,14,18,14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="108"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="182"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Сумма кредита, ₽" Style="{StaticResource LabelText}"/>
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding AmountText, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Срок, мес." Style="{StaticResource LabelText}"/>
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding TermText, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Тип платежа" Style="{StaticResource LabelText}"/>
+                        <ComboBox Style="{StaticResource AppComboBox}" ItemsSource="{Binding PaymentTypes}" SelectedIndex="{Binding PaymentTypeSelectedIndex, Mode=TwoWay}"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="5" Text="Анализ выполняется по активным программам каталога, подходящим по сумме и сроку." Style="{StaticResource MutedText}" VerticalAlignment="Bottom" Margin="8,0,16,9" TextWrapping="Wrap"/>
+                    <Button Grid.Column="6" Content="Рассчитать" Style="{StaticResource PrimaryButton}" Height="40" Padding="20,8" VerticalAlignment="Bottom" Command="{Binding AnalyzeCommand}"/>
+                </Grid>
+                <TextBlock Grid.Row="1" Text="{Binding StatusMessage}" FontSize="12" Margin="0,9,0,0" TextWrapping="Wrap" Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <!-- Показатели -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Style="{StaticResource KpiCardBorder}" Margin="0,0,7,0">
+                <StackPanel>
+                    <TextBlock Text="ПОДХОДЯЩИХ ПРЕДЛОЖЕНИЙ" Style="{StaticResource KpiLabelText}" FontSize="10.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding OffersCountText}" Style="{StaticResource KpiValueText}" FontSize="25"/>
+                    <TextBlock Text="активных программ по сумме и сроку" Style="{StaticResource MutedText}" FontSize="11.5" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Style="{StaticResource KpiCardBorder}" Margin="7,0,7,0">
+                <StackPanel>
+                    <TextBlock Text="СРЕДНЯЯ СТАВКА КАТАЛОГА" Style="{StaticResource KpiLabelText}" FontSize="10.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding AverageRateText}" Style="{StaticResource KpiValueText}" FontSize="25"/>
+                    <TextBlock Text="по минимальным ставкам активных программ" Style="{StaticResource MutedText}" FontSize="11.5" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource KpiCardBorder}" Margin="7,0,7,0">
+                <StackPanel>
+                    <TextBlock Text="ЛУЧШАЯ ПОЛНАЯ ПЕРЕПЛАТА" Style="{StaticResource KpiLabelText}" FontSize="10.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding BestCostText}" Style="{StaticResource KpiValueText}" FontSize="23" Foreground="{StaticResource TealDarkBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding BestCostSubtitle}" Style="{StaticResource MutedText}" FontSize="11.5" TextWrapping="Wrap" ToolTip="{Binding BestCostSubtitle}"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="3" Style="{StaticResource KpiCardBorder}" Margin="7,0,0,0">
+                <StackPanel>
+                    <TextBlock Text="ПОТЕНЦИАЛЬНАЯ ЭКОНОМИЯ" Style="{StaticResource KpiLabelText}" FontSize="10.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding SavingsText}" Style="{StaticResource KpiValueText}" FontSize="23" Foreground="{StaticResource GoldBrush}" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding SavingsSubtitle}" Style="{StaticResource MutedText}" FontSize="11.5" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Диаграмма и структура каталога -->
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.55*"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource CardBorder}" Padding="20,18,22,16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="{Binding ChartTitle}" Style="{StaticResource SectionTitleText}"/>
+                    <TextBlock Grid.Row="1" Text="{Binding ChartSubtitle}" Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+                    <controls:BarChart Grid.Row="2" Items="{Binding TopOffers}" MinHeight="260" Margin="0,16,0,10"/>
+                    <Border Grid.Row="3" Style="{StaticResource InfoStripBorder}" Padding="13,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Ellipse Width="8" Height="8" Fill="{StaticResource TealBrush}" VerticalAlignment="Top" Margin="0,5,9,0"/>
+                            <TextBlock Grid.Column="1" Text="{Binding ConclusionText}" FontSize="12" Foreground="{StaticResource TealDarkBrush}" TextWrapping="Wrap" LineHeight="18"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource CardBorder}" Padding="20,18,20,14">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Структура каталога" Style="{StaticResource SectionTitleText}"/>
+                    <TextBlock Grid.Row="1" Text="Активные программы по видам кредита" Style="{StaticResource MutedText}" Margin="0,4,0,8"/>
+                    <ItemsControl Grid.Row="2" ItemsSource="{Binding TypeSummaries}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource LightBorderBrush}" BorderThickness="0,0,0,1" Padding="0,12,0,12">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding TypeName}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                                            <TextBlock Text="{Binding CountText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,3,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding AvgRateText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/>
+                                            <Border Background="{StaticResource TealLightBrush}" CornerRadius="8" Padding="9,2" HorizontalAlignment="Right" Margin="0,5,0,0">
+                                                <TextBlock Text="{Binding ShareText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TealDarkBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

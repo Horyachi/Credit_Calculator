@@ -1,0 +1,107 @@
+<Window x:Class="NPK.CreditCalculator.App.Dialogs.ProgramEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Кредитная программа" Width="680" Height="850" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource BgBrush}"
+        FontFamily="Segoe UI" Icon="pack://application:,,,/Resources/app.ico" UseLayoutRounding="True">
+    <DockPanel x:Name="RootGrid" Margin="22,14,22,16" LastChildFill="True">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="HeaderTitle" Text="Кредитная программа" Style="{StaticResource PageHeadingText}" FontSize="22"/>
+            <TextBlock x:Name="HeaderSubtitle" Text="Заполните условия кредитования." Style="{StaticResource MutedText}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Content="Отмена" Style="{StaticResource SecondaryButton}" Width="118" Height="40" IsCancel="True"/>
+            <Button Content="Сохранить" Style="{StaticResource PrimaryButton}" Width="136" Height="40" Margin="10,0,0,0" Click="Save_Click"/>
+        </StackPanel>
+
+        <TextBlock x:Name="ErrorText" DockPanel.Dock="Bottom" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" Visibility="Collapsed" Margin="2,8,2,0"/>
+
+        <Border Style="{StaticResource CardBorder}" Padding="20,12,20,8" Margin="0,10,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <TextBlock Text="Банк" Style="{StaticResource LabelText}"/>
+                    <ComboBox x:Name="BankBox" Style="{StaticResource AppComboBox}" IsEditable="True" IsTextSearchEnabled="True" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="Название кредитной программы" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="NameBox" Style="{StaticResource AppTextBox}" Margin="0,0,0,10"/>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="14"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Вид кредита" Style="{StaticResource LabelText}"/>
+                            <ComboBox x:Name="TypeBox" Style="{StaticResource AppComboBox}" DisplayMemberPath="Display" SelectedValuePath="Value"/>
+                        </StackPanel>
+                        <CheckBox x:Name="ActiveBox" Grid.Column="2" Content="Программа действует" Style="{StaticResource AppCheckBox}" VerticalAlignment="Bottom" Height="40"/>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Ставка от, %" Style="{StaticResource LabelText}"/>
+                            <TextBox x:Name="RateMinBox" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Ставка до, %" Style="{StaticResource LabelText}"/>
+                            <TextBox x:Name="RateMaxBox" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Комиссия, %" Style="{StaticResource LabelText}"/>
+                            <TextBox x:Name="CommissionBox" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Минимальная сумма, ₽" Style="{StaticResource LabelText}"/>
+                            <TextBox x:Name="MinAmountBox" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Максимальная сумма, ₽" Style="{StaticResource LabelText}"/>
+                            <TextBox x:Name="MaxAmountBox" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="Минимальный срок, мес." Style="{StaticResource LabelText}"/>
+                            <TextBox x:Name="MinTermBox" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Максимальный срок, мес." Style="{StaticResource LabelText}"/>
+                            <TextBox x:Name="MaxTermBox" Style="{StaticResource AppTextBox}"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <CheckBox x:Name="InsuranceBox" Content="Обязательное страхование (КАСКО / залог)" Style="{StaticResource AppCheckBox}" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="Ссылка на страницу программы" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="UrlBox" Style="{StaticResource AppTextBox}" Margin="0,0,0,10"/>
+
+                    <TextBlock Text="Примечание" Style="{StaticResource LabelText}"/>
+                    <TextBox x:Name="NotesBox" Style="{StaticResource AppTextArea}" Height="64" MinHeight="64"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </DockPanel>
+</Window>

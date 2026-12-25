@@ -1,0 +1,34 @@
+[
+  {
+    "Bank": "ПАО Сбербанк",
+    "Name": "Потребительский кредит «Наличными»",
+    "Type": "Потребительский кредит",
+    "RateMin": 19.9,
+    "RateMax": 24.9,
+    "MinAmount": 50000,
+    "MaxAmount": 5000000,
+    "MinTermMonths": 12,
+    "MaxTermMonths": 60,
+    "CommissionPercent": 0,
+    "InsuranceRequired": false,
+    "WebsiteUrl": "https://www.sberbank.ru/ru/person/credits/money",
+    "IsActive": true,
+    "Notes": "Пример импорта: существующая программа будет обновлена"
+  },
+  {
+    "Bank": "АО «Банк Пример»",
+    "Name": "Кредит наличными «Учебный»",
+    "Type": "Потребительский кредит",
+    "RateMin": 17.5,
+    "RateMax": 22.5,
+    "MinAmount": 100000,
+    "MaxAmount": 1000000,
+    "MinTermMonths": 12,
+    "MaxTermMonths": 36,
+    "CommissionPercent": 0.5,
+    "InsuranceRequired": false,
+    "WebsiteUrl": "https://example.ru/credit",
+    "IsActive": true,
+    "Notes": "Пример импорта: новый банк и новая программа"
+  }
+]

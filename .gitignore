@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.dotCover
+TestResults/
+docs/assets/preview/
+docs/test-results/
+publish/
+*.zip
+!docs/*.zip
+docs/toc_pages.json
+docs/assets/preview/
+docs/test-results/
