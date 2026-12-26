@@ -1,0 +1,36 @@
+<Application x:Class="CreditCalculator.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:CreditCalculator.App.ViewModels"
+             xmlns:views="clr-namespace:CreditCalculator.App.Views"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Resources/Theme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+                <views:DashboardView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:CalculatorViewModel}">
+                <views:CalculatorView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:ComparisonViewModel}">
+                <views:ComparisonView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:CatalogViewModel}">
+                <views:CatalogView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
+                <views:HistoryView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:AnalyticsViewModel}">
+                <views:AnalyticsView/>
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type vm:UsersViewModel}">
+                <views:UsersView/>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

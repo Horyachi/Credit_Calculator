@@ -1,0 +1,93 @@
+<UserControl x:Class="CreditCalculator.App.Views.HistoryView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Поиск и действия -->
+        <Border Grid.Row="0" Style="{StaticResource CardBorder}" Padding="18,14,18,14">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,18,0">
+                        <TextBlock Text="Поиск по названию, банку или пользователю" Style="{StaticResource LabelText}"/>
+                        <TextBox Style="{StaticResource AppTextBox}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button Content="Обновить" Style="{StaticResource SecondaryButton}" Height="40" Padding="14,8" Command="{Binding RefreshCommand}"/>
+                        <Button Content="Открыть" Style="{StaticResource PrimaryButton}" Height="40" Padding="16,8" Margin="8,0,0,0" Command="{Binding OpenCommand}"/>
+                        <Button Content="Экспорт CSV" Style="{StaticResource SecondaryButton}" Height="40" Padding="14,8" Margin="8,0,0,0" Command="{Binding ExportCommand}"/>
+                        <Button Content="Удалить" Style="{StaticResource DangerOutlineButton}" Height="40" Padding="14,8" Margin="8,0,0,0" Command="{Binding DeleteCommand}"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Grid.Row="1" Margin="0,11,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding CountText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding ScopeText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/>
+                </Grid>
+
+                <TextBlock Grid.Row="2" Text="{Binding StatusMessage}" FontSize="12" Margin="0,9,0,0" TextWrapping="Wrap" Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="{StaticResource TealDarkBrush}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Border>
+
+        <!-- Таблица истории -->
+        <Grid Grid.Row="2">
+            <Border Background="White" CornerRadius="14" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1" Padding="0,4,0,0">
+                <DataGrid x:Name="HistoryGrid" Style="{StaticResource AppDataGrid}" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedCalculation, Mode=TwoWay}"
+                          MouseDoubleClick="HistoryGrid_MouseDoubleClick" FontSize="12" RowHeight="44">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="№" Binding="{Binding Id}" Width="44"/>
+                        <DataGridTextColumn Header="Дата и время" Binding="{Binding CreatedAtDisplay}" Width="128"/>
+                        <DataGridTextColumn Header="Название расчёта" Binding="{Binding Title}" Width="*" MinWidth="170" ElementStyle="{StaticResource GridCellText}"/>
+                        <DataGridTextColumn Header="Банк" Binding="{Binding BankName}" Width="128" ElementStyle="{StaticResource GridCellText}"/>
+                        <DataGridTextColumn Header="Сумма, ₽" Binding="{Binding Amount, StringFormat={}{0:N0}}" Width="88"/>
+                        <DataGridTextColumn Header="Срок" Binding="{Binding TermMonths}" Width="60"/>
+                        <DataGridTextColumn Header="Ставка" Binding="{Binding RateDisplay}" Width="96"/>
+                        <DataGridTextColumn Header="Платёж, ₽" Binding="{Binding FirstPaymentMin, StringFormat={}{0:N0}}" Width="88"/>
+                        <DataGridTextColumn Header="Переплата, ₽" Binding="{Binding OverpaymentMin, StringFormat={}{0:N0}}" Width="96"/>
+                        <DataGridTextColumn Header="Пользователь" Binding="{Binding UserName}" Width="148" ElementStyle="{StaticResource GridCellText}"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+
+            <Border Background="White" CornerRadius="14" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="1"
+                    Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}">
+                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="470">
+                    <Border Width="60" Height="60" CornerRadius="30" Background="{StaticResource TealLightBrush}" HorizontalAlignment="Center">
+                        <TextBlock Text="◷" FontSize="28" Foreground="{StaticResource TealBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="Здесь появятся сохранённые расчёты" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                    <TextBlock Text="{Binding EmptyMessage}" FontSize="12.5" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" LineHeight="18" Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

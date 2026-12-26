@@ -1,0 +1,48 @@
+<Window x:Class="CreditCalculator.App.Dialogs.UserEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Пользователь" Width="480" Height="630" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource BgBrush}"
+        FontFamily="Segoe UI" Icon="pack://application:,,,/Resources/app.ico" UseLayoutRounding="True">
+    <Grid x:Name="RootGrid" Margin="22,18,22,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="12"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="10"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock x:Name="HeaderTitle" Text="Новый пользователь" Style="{StaticResource PageHeadingText}" FontSize="22"/>
+            <TextBlock x:Name="HeaderSubtitle" Text="Создайте учётную запись и назначьте роль." Style="{StaticResource MutedText}" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <Border Grid.Row="2" Style="{StaticResource CardBorder}" Padding="20,16">
+            <StackPanel>
+                <TextBlock Text="Логин" Style="{StaticResource LabelText}"/>
+                <TextBox x:Name="LoginBox" Style="{StaticResource AppTextBox}" Margin="0,0,0,12"/>
+
+                <TextBlock Text="ФИО" Style="{StaticResource LabelText}"/>
+                <TextBox x:Name="FullNameBox" Style="{StaticResource AppTextBox}" Margin="0,0,0,12"/>
+
+                <TextBlock Text="Роль" Style="{StaticResource LabelText}"/>
+                <ComboBox x:Name="RoleBox" Style="{StaticResource AppComboBox}" DisplayMemberPath="Display" SelectedValuePath="Value" Margin="0,0,0,12"/>
+
+                <TextBlock x:Name="PasswordLabel" Text="Пароль" Style="{StaticResource LabelText}"/>
+                <PasswordBox x:Name="PasswordBox" Style="{StaticResource AppPasswordBox}" Margin="0,0,0,4"/>
+                <TextBlock x:Name="PasswordHint" Text="Не менее 6 символов. Пароль хранится только в виде хеша PBKDF2." Style="{StaticResource MutedText}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+                <CheckBox x:Name="ActiveBox" Content="Учётная запись активна" Style="{StaticResource AppCheckBox}" IsChecked="True"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="ErrorText" Grid.Row="4" Foreground="{StaticResource DangerBrush}" FontSize="12.5" TextWrapping="Wrap" Visibility="Collapsed"/>
+
+        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Отмена" Style="{StaticResource SecondaryButton}" Width="118" Height="40" IsCancel="True"/>
+            <Button Content="Сохранить" Style="{StaticResource PrimaryButton}" Width="136" Height="40" Margin="10,0,0,0" Click="Save_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

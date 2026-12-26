@@ -1,0 +1,22 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>CreditCalculator.App</RootNamespace>
+    <AssemblyName>CreditCalculator</AssemblyName>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <Version>2.1.0</Version>
+    <Authors>Рогов Дмитрий Дмитриевич</Authors>
+    <Product>Credit Calculator</Product>
+    <Description>Информационная система для сравнения и расчёта кредитных предложений</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\CreditCalculator.Core\CreditCalculator.Core.csproj" />
+    <ProjectReference Include="..\CreditCalculator.Data\CreditCalculator.Data.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Resources\app.ico" />
+  </ItemGroup>
+</Project>
+

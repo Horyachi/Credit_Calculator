@@ -1,8 +1,8 @@
-# NPK Credit Calculator
+# Credit Calculator
 
 **Информационная система для сравнения и расчёта кредитных предложений** — курсовой проект по МДК.01.01 «Разработка программных модулей».
 
-Приложение выросло из учебного кредитного калькулятора, который загружал предложения с сайта банка через Selenium. В версии 2.0 оно переработано в полноценную настольную информационную систему: WPF + .NET 10, локальная база SQLite, роли пользователей, каталог программ, подбор предложений по полной переплате, история расчётов, отчёты и автоматические тесты.
+Приложение выросло из учебного кредитного калькулятора, который загружал предложения с сайта банка через Selenium. В версии 2.1 оно переработано в полноценную настольную информационную систему: WPF + .NET 10, локальная база SQLite, роли пользователей, каталог программ, подбор предложений по полной переплате, история расчётов, отчёты и автоматические тесты.
 
 ![Главное окно](docs/assets/screens/02_dashboard.png)
 
@@ -30,15 +30,15 @@
 ## Структура репозитория
 
 ```text
-NPK_Credit_Calculator/
-├── NPK.CreditCalculator.sln
+Credit_Calculator/
+├── CreditCalculator.sln
 ├── Directory.Build.props
 ├── src/
-│   ├── NPK.CreditCalculator.Core/   # доменные модели, финансовый расчёт, валидация, безопасность, экспорт
-│   ├── NPK.CreditCalculator.Data/   # SQLite: контекст, инициализация схемы, репозитории
-│   └── NPK.CreditCalculator.App/    # WPF: Views, ViewModels, Dialogs, Controls, Converters, Demo
+│   ├── CreditCalculator.Core/   # доменные модели, финансовый расчёт, валидация, безопасность, экспорт
+│   ├── CreditCalculator.Data/   # SQLite: контекст, инициализация схемы, репозитории
+│   └── CreditCalculator.App/    # WPF: Views, ViewModels, Dialogs, Controls, Converters, Demo
 ├── tests/
-│   └── NPK.CreditCalculator.Tests/  # 128 xUnit-проверок
+│   └── CreditCalculator.Tests/  # 128 xUnit-проверок
 ├── samples/
 │   └── offers_import_sample.json    # пример файла импорта каталога
 ├── docs/                            # пояснительная записка (PDF/DOCX), презентация, речь, иллюстрации
@@ -50,17 +50,17 @@ NPK_Credit_Calculator/
 
 ### Готовая сборка
 
-Скачайте архив `NPK_Credit_Calculator_v2.0_win-x64.zip` на странице релизов, распакуйте и запустите `app/NPK.CreditCalculator.exe`. Сборка автономная (self-contained, win-x64): устанавливать .NET не требуется.
+Скачайте архив `Credit_Calculator_v2.1_win-x64.zip` на странице релизов, распакуйте и запустите `app/CreditCalculator.exe`. Сборка автономная (self-contained, win-x64): устанавливать .NET не требуется.
 
 ### Сборка из исходного кода
 
 Требования: Windows 10/11 x64, .NET SDK 10.0.
 
 ```powershell
-dotnet restore NPK.CreditCalculator.sln
-dotnet build NPK.CreditCalculator.sln -c Release
-dotnet test tests\NPK.CreditCalculator.Tests\NPK.CreditCalculator.Tests.csproj -c Release
-dotnet run --project src\NPK.CreditCalculator.App\NPK.CreditCalculator.App.csproj -c Release
+dotnet restore CreditCalculator.sln
+dotnet build CreditCalculator.sln -c Release
+dotnet test tests\CreditCalculator.Tests\CreditCalculator.Tests.csproj -c Release
+dotnet run --project src\CreditCalculator.App\CreditCalculator.App.csproj -c Release
 ```
 
 Ожидаемый результат тестов: **128 пройдено, 0 не пройдено, 0 пропущено**.
@@ -68,7 +68,7 @@ dotnet run --project src\NPK.CreditCalculator.App\NPK.CreditCalculator.App.cspro
 ### Публикация автономной сборки
 
 ```powershell
-dotnet publish src\NPK.CreditCalculator.App\NPK.CreditCalculator.App.csproj -c Release -r win-x64 --self-contained true -o publish\win-x64
+dotnet publish src\CreditCalculator.App\CreditCalculator.App.csproj -c Release -r win-x64 --self-contained true -o publish\win-x64
 ```
 
 ## Учётные записи по умолчанию
@@ -83,8 +83,8 @@ dotnet publish src\NPK.CreditCalculator.App\NPK.CreditCalculator.App.csproj -c R
 
 ## База данных
 
-- Файл по умолчанию: `%LOCALAPPDATA%\NPK\CreditCalculator\credit_calculator.db`.
-- Альтернативный путь: `NPK.CreditCalculator.exe --db "D:\data\credit.db"`.
+- Файл по умолчанию: `%LOCALAPPDATA%\CreditCalculator\credit_calculator.db`.
+- Альтернативный путь: `CreditCalculator.exe --db "D:\data\credit.db"`.
 - При первом запуске создаются таблицы `Roles`, `Users`, `Banks`, `CreditPrograms`, `Calculations`, `ScheduleRows` и загружаются 8 банков, 13 программ и 3 пользователя.
 - Схема: внешние ключи, `CHECK`-ограничения, уникальные индексы, каскадное удаление строк графика, `ON DELETE SET NULL` для ссылок на пользователя и программу.
 - Резервная копия — копия файла `credit_calculator.db` при закрытом приложении.
@@ -128,7 +128,7 @@ dotnet publish src\NPK.CreditCalculator.App\NPK.CreditCalculator.App.csproj -c R
 ## Демо-режим и скриншоты
 
 ```powershell
-NPK.CreditCalculator.exe --demo "C:\temp\npk-demo"
+CreditCalculator.exe --demo "C:\temp\credit-demo"
 ```
 
 В указанной папке создаются `01_login.png` … `11_users.png`; временная база `demo.db` удаляется после завершения. Рабочая база пользователя не изменяется.
