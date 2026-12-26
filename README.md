@@ -40,6 +40,7 @@ Credit_Calculator/
 ├── tests/
 │   └── CreditCalculator.Tests/  # 128 xUnit-проверок
 ├── samples/
+│   ├── credit_calculator.db         # готовые таблицы и демонстрационные данные SQLite
 │   └── offers_import_sample.json    # пример файла импорта каталога
 ├── docs/                            # пояснительная записка (PDF/DOCX), презентация, речь, иллюстрации
 ├── .github/workflows/ci.yml         # сборка и тесты GitHub Actions
@@ -85,6 +86,7 @@ dotnet publish src\CreditCalculator.App\CreditCalculator.App.csproj -c Release -
 
 - Файл по умолчанию: `%LOCALAPPDATA%\CreditCalculator\credit_calculator.db`.
 - Альтернативный путь: `CreditCalculator.exe --db "D:\data\credit.db"`.
+- Готовая демонстрационная база с таблицами и начальными данными: `samples/credit_calculator.db` (6 таблиц, 3 роли, 3 пользователя, 8 банков, 13 программ). Её можно открыть в DB Browser for SQLite или сразу подставить приложению параметром `--db "samples\credit_calculator.db"`.
 - При первом запуске создаются таблицы `Roles`, `Users`, `Banks`, `CreditPrograms`, `Calculations`, `ScheduleRows` и загружаются 8 банков, 13 программ и 3 пользователя.
 - Схема: внешние ключи, `CHECK`-ограничения, уникальные индексы, каскадное удаление строк графика, `ON DELETE SET NULL` для ссылок на пользователя и программу.
 - Резервная копия — копия файла `credit_calculator.db` при закрытом приложении.
