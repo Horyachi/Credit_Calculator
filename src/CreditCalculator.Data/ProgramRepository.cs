@@ -1,5 +1,5 @@
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using CreditCalculator.Core;
 
 namespace CreditCalculator.Data;
@@ -48,14 +48,14 @@ public sealed class ProgramRepository
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            SELECT p.Id, p.BankId, b.Name AS BankName, p.Name, p.ProgramType, p.RateMin, p.RateMax,
-                   p.MinAmount, p.MaxAmount, p.MinTermMonths, p.MaxTermMonths, p.CommissionPercent,
-                   p.InsuranceRequired, p.WebsiteUrl, p.IsActive, p.UpdatedAt, p.Notes
-            FROM CreditPrograms p
-            JOIN Banks b ON b.Id = p.BankId
-            """ + (includeArchived ? string.Empty : " WHERE p.IsActive = 1") + """
-            
-            ORDER BY b.Name COLLATE NOCASE, p.Name COLLATE NOCASE;
+            SELECT p."Id", p."BankId", b."Name" AS "BankName", p."Name", p."ProgramType", p."RateMin", p."RateMax",
+                   p."MinAmount", p."MaxAmount", p."MinTermMonths", p."MaxTermMonths", p."CommissionPercent",
+                   p."InsuranceRequired", p."WebsiteUrl", p."IsActive", p."UpdatedAt", p."Notes"
+            FROM "CreditPrograms" p
+            JOIN "Banks" b ON b."Id" = p."BankId"
+            """ + (includeArchived ? string.Empty : " WHERE p.\"IsActive\" = TRUE") + """
+
+            ORDER BY LOWER(b."Name"), LOWER(p."Name");
             """;
         using var reader = cmd.ExecuteReader();
         var result = new List<CreditProgram>();
@@ -74,7 +74,7 @@ public sealed class ProgramRepository
     {
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT Name FROM Banks ORDER BY Name COLLATE NOCASE;";
+        cmd.CommandText = "SELECT \"Name\" FROM \"Banks\" ORDER BY LOWER(\"Name\");";
         using var reader = cmd.ExecuteReader();
         var names = new List<string>();
         while (reader.Read())
@@ -90,28 +90,28 @@ public sealed class ProgramRepository
         var bankId = ResolveBank(connection, tx, program);
         program.Name = program.Name.Trim();
         program.BankName = GetBankName(connection, tx, bankId);
+        program.UpdatedAt = DateTime.Now;
 
         try
         {
             using var cmd = connection.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO CreditPrograms
-                    (BankId, Name, ProgramType, RateMin, RateMax, MinAmount, MaxAmount, MinTermMonths, MaxTermMonths,
-                     CommissionPercent, InsuranceRequired, WebsiteUrl, IsActive, UpdatedAt, Notes)
+                INSERT INTO "CreditPrograms"
+                    ("BankId", "Name", "ProgramType", "RateMin", "RateMax", "MinAmount", "MaxAmount", "MinTermMonths", "MaxTermMonths",
+                     "CommissionPercent", "InsuranceRequired", "WebsiteUrl", "IsActive", "UpdatedAt", "Notes")
                 VALUES
-                    ($bankId, $name, $type, $rateMin, $rateMax, $minAmount, $maxAmount, $minTerm, $maxTerm,
-                     $commission, $insurance, $url, $isActive, $updatedAt, $notes);
-                SELECT last_insert_rowid();
+                    (@bankId, @name, @type, @rateMin, @rateMax, @minAmount, @maxAmount, @minTerm, @maxTerm,
+                     @commission, @insurance, @url, @isActive, @updatedAt, @notes)
+                RETURNING "Id";
                 """;
             BindProgram(cmd, program, bankId);
             program.Id = Convert.ToInt32(cmd.ExecuteScalar());
             program.BankId = bankId;
-            program.UpdatedAt = DateTime.Now;
             tx.Commit();
             return program;
         }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        catch (PostgresException ex) when (ex.SqlState == "23505")
         {
             throw new ValidationException($"Программа «{program.Name}» этого банка уже существует.");
         }
@@ -127,27 +127,27 @@ public sealed class ProgramRepository
         var bankId = ResolveBank(connection, tx, program);
         program.Name = program.Name.Trim();
         program.BankName = GetBankName(connection, tx, bankId);
+        program.UpdatedAt = DateTime.Now;
 
         try
         {
             using var cmd = connection.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
-                UPDATE CreditPrograms SET
-                    BankId = $bankId, Name = $name, ProgramType = $type, RateMin = $rateMin, RateMax = $rateMax,
-                    MinAmount = $minAmount, MaxAmount = $maxAmount, MinTermMonths = $minTerm, MaxTermMonths = $maxTerm,
-                    CommissionPercent = $commission, InsuranceRequired = $insurance, WebsiteUrl = $url,
-                    IsActive = $isActive, UpdatedAt = $updatedAt, Notes = $notes
-                WHERE Id = $id;
+                UPDATE "CreditPrograms" SET
+                    "BankId" = @bankId, "Name" = @name, "ProgramType" = @type, "RateMin" = @rateMin, "RateMax" = @rateMax,
+                    "MinAmount" = @minAmount, "MaxAmount" = @maxAmount, "MinTermMonths" = @minTerm, "MaxTermMonths" = @maxTerm,
+                    "CommissionPercent" = @commission, "InsuranceRequired" = @insurance, "WebsiteUrl" = @url,
+                    "IsActive" = @isActive, "UpdatedAt" = @updatedAt, "Notes" = @notes
+                WHERE "Id" = @id;
                 """;
             BindProgram(cmd, program, bankId);
-            cmd.Parameters.AddWithValue("$id", program.Id);
+            cmd.Parameters.AddWithValue("id", program.Id);
             cmd.ExecuteNonQuery();
             program.BankId = bankId;
-            program.UpdatedAt = DateTime.Now;
             tx.Commit();
         }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        catch (PostgresException ex) when (ex.SqlState == "23505")
         {
             throw new ValidationException($"Программа «{program.Name}» этого банка уже существует.");
         }
@@ -157,8 +157,8 @@ public sealed class ProgramRepository
     {
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM CreditPrograms WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$id", id);
+        cmd.CommandText = "DELETE FROM \"CreditPrograms\" WHERE \"Id\" = @id;";
+        cmd.Parameters.AddWithValue("id", id);
         return cmd.ExecuteNonQuery() > 0;
     }
 
@@ -256,7 +256,7 @@ public sealed class ProgramRepository
         return result;
     }
 
-    private static int ResolveBank(SqliteConnection connection, SqliteTransaction tx, CreditProgram program)
+    private static int ResolveBank(NpgsqlConnection connection, NpgsqlTransaction tx, CreditProgram program)
     {
         var bankName = (program.BankName ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(bankName))
@@ -265,8 +265,8 @@ public sealed class ProgramRepository
         using (var find = connection.CreateCommand())
         {
             find.Transaction = tx;
-            find.CommandText = "SELECT Id FROM Banks WHERE Name = $name COLLATE NOCASE;";
-            find.Parameters.AddWithValue("$name", bankName);
+            find.CommandText = "SELECT \"Id\" FROM \"Banks\" WHERE LOWER(\"Name\") = LOWER(@name) LIMIT 1;";
+            find.Parameters.AddWithValue("name", bankName);
             var existing = find.ExecuteScalar();
             if (existing is not null && existing is not DBNull)
                 return Convert.ToInt32(existing);
@@ -274,57 +274,60 @@ public sealed class ProgramRepository
 
         using var insert = connection.CreateCommand();
         insert.Transaction = tx;
-        insert.CommandText = "INSERT INTO Banks (Name, City, IsActive) VALUES ($name, 'Пермь', 1); SELECT last_insert_rowid();";
-        insert.Parameters.AddWithValue("$name", bankName);
+        insert.CommandText = """
+            INSERT INTO "Banks" ("Name", "City", "IsActive") VALUES (@name, 'Пермь', TRUE)
+            RETURNING "Id";
+            """;
+        insert.Parameters.AddWithValue("name", bankName);
         return Convert.ToInt32(insert.ExecuteScalar());
     }
 
-    private static string GetBankName(SqliteConnection connection, SqliteTransaction tx, int bankId)
+    private static string GetBankName(NpgsqlConnection connection, NpgsqlTransaction tx, int bankId)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT Name FROM Banks WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$id", bankId);
+        cmd.CommandText = "SELECT \"Name\" FROM \"Banks\" WHERE \"Id\" = @id;";
+        cmd.Parameters.AddWithValue("id", bankId);
         return Convert.ToString(cmd.ExecuteScalar()) ?? string.Empty;
     }
 
-    private static void BindProgram(SqliteCommand cmd, CreditProgram p, int bankId)
+    private static void BindProgram(NpgsqlCommand cmd, CreditProgram p, int bankId)
     {
-        cmd.Parameters.AddWithValue("$bankId", bankId);
-        cmd.Parameters.AddWithValue("$name", p.Name);
-        cmd.Parameters.AddWithValue("$type", p.Type.ToString());
-        cmd.Parameters.AddWithValue("$rateMin", DbValue.Money(p.RateMin));
-        cmd.Parameters.AddWithValue("$rateMax", DbValue.Money(p.RateMax));
-        cmd.Parameters.AddWithValue("$minAmount", DbValue.Money(p.MinAmount));
-        cmd.Parameters.AddWithValue("$maxAmount", DbValue.Money(p.MaxAmount));
-        cmd.Parameters.AddWithValue("$minTerm", p.MinTermMonths);
-        cmd.Parameters.AddWithValue("$maxTerm", p.MaxTermMonths);
-        cmd.Parameters.AddWithValue("$commission", DbValue.Money(p.CommissionPercent));
-        cmd.Parameters.AddWithValue("$insurance", p.InsuranceRequired ? 1 : 0);
-        cmd.Parameters.AddWithValue("$url", p.WebsiteUrl.Trim());
-        cmd.Parameters.AddWithValue("$isActive", p.IsActive ? 1 : 0);
-        cmd.Parameters.AddWithValue("$updatedAt", DbValue.ToDb(DateTime.Now));
-        cmd.Parameters.AddWithValue("$notes", (p.Notes ?? string.Empty).Trim());
+        cmd.Parameters.AddWithValue("bankId", bankId);
+        cmd.Parameters.AddWithValue("name", p.Name);
+        cmd.Parameters.AddWithValue("type", p.Type.ToString());
+        cmd.Parameters.AddWithValue("rateMin", p.RateMin);
+        cmd.Parameters.AddWithValue("rateMax", p.RateMax);
+        cmd.Parameters.AddWithValue("minAmount", p.MinAmount);
+        cmd.Parameters.AddWithValue("maxAmount", p.MaxAmount);
+        cmd.Parameters.AddWithValue("minTerm", p.MinTermMonths);
+        cmd.Parameters.AddWithValue("maxTerm", p.MaxTermMonths);
+        cmd.Parameters.AddWithValue("commission", p.CommissionPercent);
+        cmd.Parameters.AddWithValue("insurance", p.InsuranceRequired);
+        cmd.Parameters.AddWithValue("url", p.WebsiteUrl.Trim());
+        cmd.Parameters.AddWithValue("isActive", p.IsActive);
+        cmd.Parameters.AddWithValue("updatedAt", DbValue.Date(DateTime.Now));
+        cmd.Parameters.AddWithValue("notes", (p.Notes ?? string.Empty).Trim());
     }
 
-    private static CreditProgram? GetById(SqliteConnection connection, SqliteTransaction? tx, int id)
+    private static CreditProgram? GetById(NpgsqlConnection connection, NpgsqlTransaction? tx, int id)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT p.Id, p.BankId, b.Name AS BankName, p.Name, p.ProgramType, p.RateMin, p.RateMax,
-                   p.MinAmount, p.MaxAmount, p.MinTermMonths, p.MaxTermMonths, p.CommissionPercent,
-                   p.InsuranceRequired, p.WebsiteUrl, p.IsActive, p.UpdatedAt, p.Notes
-            FROM CreditPrograms p
-            JOIN Banks b ON b.Id = p.BankId
-            WHERE p.Id = $id;
+            SELECT p."Id", p."BankId", b."Name" AS "BankName", p."Name", p."ProgramType", p."RateMin", p."RateMax",
+                   p."MinAmount", p."MaxAmount", p."MinTermMonths", p."MaxTermMonths", p."CommissionPercent",
+                   p."InsuranceRequired", p."WebsiteUrl", p."IsActive", p."UpdatedAt", p."Notes"
+            FROM "CreditPrograms" p
+            JOIN "Banks" b ON b."Id" = p."BankId"
+            WHERE p."Id" = @id;
             """;
-        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("id", id);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? Map(reader) : null;
     }
 
-    private static CreditProgram Map(SqliteDataReader r) => new()
+    private static CreditProgram Map(NpgsqlDataReader r) => new()
     {
         Id = DbValue.Int(r, "Id"),
         BankId = DbValue.Int(r, "BankId"),
@@ -341,7 +344,7 @@ public sealed class ProgramRepository
         InsuranceRequired = DbValue.Bool(r, "InsuranceRequired"),
         WebsiteUrl = DbValue.Text(r, "WebsiteUrl"),
         IsActive = DbValue.Bool(r, "IsActive"),
-        UpdatedAt = DbValue.FromDb(DbValue.Text(r, "UpdatedAt")),
+        UpdatedAt = DbValue.Date(r, "UpdatedAt"),
         Notes = DbValue.Text(r, "Notes")
     };
 }

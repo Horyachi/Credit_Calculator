@@ -13,14 +13,9 @@ namespace CreditCalculator.App.Demo;
 /// <summary>Автоматический прогон сценариев и сохранение иллюстраций для пояснительной записки.</summary>
 public static class DemoRunner
 {
-    public static async Task RunAsync(string outputDir)
+    public static async Task RunAsync(string outputDir, DatabaseContext db)
     {
         Directory.CreateDirectory(outputDir);
-        var dbPath = Path.Combine(outputDir, "demo.db");
-        DeleteDatabaseFiles(dbPath);
-
-        var db = new DatabaseContext(dbPath);
-        new DatabaseInitializer(db).Initialize(seedDemoData: true);
 
         var users = new UserRepository(db);
         var programs = new ProgramRepository(db);
@@ -118,7 +113,6 @@ public static class DemoRunner
 
         main.Close();
         await Task.Delay(250);
-        DeleteDatabaseFiles(dbPath);
     }
 
     private static void SaveSample(
@@ -178,21 +172,5 @@ public static class DemoRunner
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var stream = File.Create(path);
         encoder.Save(stream);
-    }
-
-    private static void DeleteDatabaseFiles(string dbPath)
-    {
-        foreach (var suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
-        {
-            var path = dbPath + suffix;
-            try
-            {
-                if (File.Exists(path)) File.Delete(path);
-            }
-            catch
-            {
-                // Файл может быть занят — при повторном запуске он будет перезаписан.
-            }
-        }
     }
 }

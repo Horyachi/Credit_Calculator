@@ -1,61 +1,46 @@
 using System.Globalization;
-using Microsoft.Data.Sqlite;
+using Npgsql;
 
 namespace CreditCalculator.Data;
 
-/// <summary>Подключение к локальной базе данных SQLite.</summary>
+/// <summary>Подключение к базе данных PostgreSQL.</summary>
 public sealed class DatabaseContext
 {
-    public string DatabasePath { get; }
     public string ConnectionString { get; }
 
-    public DatabaseContext(string databasePath)
+    public DatabaseContext(string connectionString)
     {
-        if (string.IsNullOrWhiteSpace(databasePath))
-            throw new ArgumentException("Путь к базе данных не указан.", nameof(databasePath));
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new ArgumentException("Строка подключения к PostgreSQL не указана.", nameof(connectionString));
 
-        DatabasePath = Path.GetFullPath(databasePath);
-        var directory = Path.GetDirectoryName(DatabasePath);
-        if (!string.IsNullOrEmpty(directory))
-            Directory.CreateDirectory(directory);
-
-        ConnectionString = new SqliteConnectionStringBuilder
-        {
-            DataSource = DatabasePath,
-            ForeignKeys = true,
-            Pooling = false
-        }.ToString();
+        ConnectionString = connectionString.Trim();
     }
 
-    public SqliteConnection CreateConnection()
+    public NpgsqlConnection CreateConnection()
     {
-        var connection = new SqliteConnection(ConnectionString);
+        var connection = new NpgsqlConnection(ConnectionString);
         connection.Open();
-        using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA foreign_keys = ON;";
-        pragma.ExecuteNonQuery();
         return connection;
     }
 }
 
 internal static class DbValue
 {
-    public static object Money(decimal value) => (double)value;
-    public static decimal Decimal(SqliteDataReader reader, string column)
-        => reader[column] is DBNull ? 0m : Convert.ToDecimal(reader[column], CultureInfo.InvariantCulture);
-    public static decimal? NullableDecimal(SqliteDataReader reader, string column)
-        => reader[column] is DBNull ? null : Convert.ToDecimal(reader[column], CultureInfo.InvariantCulture);
-    public static int Int(SqliteDataReader reader, string column)
+    public static DateTime Date(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Unspecified);
+    public static int Int(NpgsqlDataReader reader, string column)
         => reader[column] is DBNull ? 0 : Convert.ToInt32(reader[column], CultureInfo.InvariantCulture);
-    public static int? NullableInt(SqliteDataReader reader, string column)
+    public static int? NullableInt(NpgsqlDataReader reader, string column)
         => reader[column] is DBNull ? null : Convert.ToInt32(reader[column], CultureInfo.InvariantCulture);
-    public static bool Bool(SqliteDataReader reader, string column)
-        => reader[column] is not DBNull && Convert.ToInt32(reader[column], CultureInfo.InvariantCulture) != 0;
-    public static string Text(SqliteDataReader reader, string column)
+    public static decimal Decimal(NpgsqlDataReader reader, string column)
+        => reader[column] is DBNull ? 0m : Convert.ToDecimal(reader[column], CultureInfo.InvariantCulture);
+    public static decimal? NullableDecimal(NpgsqlDataReader reader, string column)
+        => reader[column] is DBNull ? null : Convert.ToDecimal(reader[column], CultureInfo.InvariantCulture);
+    public static bool Bool(NpgsqlDataReader reader, string column)
+        => reader[column] is not DBNull && Convert.ToBoolean(reader[column], CultureInfo.InvariantCulture);
+    public static string Text(NpgsqlDataReader reader, string column)
         => reader[column] is DBNull ? string.Empty : Convert.ToString(reader[column], CultureInfo.InvariantCulture) ?? string.Empty;
-    public static string ToDb(DateTime value) => value.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
-    public static DateTime FromDb(string? value)
-        => DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
-            ? date
-            : DateTime.MinValue;
+    public static DateTime Date(NpgsqlDataReader reader, string column)
+        => reader[column] is DBNull
+            ? DateTime.MinValue
+            : DateTime.SpecifyKind(Convert.ToDateTime(reader[column], CultureInfo.InvariantCulture), DateTimeKind.Unspecified);
 }

@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using CreditCalculator.Core;
 
 namespace CreditCalculator.Data;
@@ -20,39 +20,39 @@ public sealed class CalculationRepository
         {
             cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO Calculations
-                    (UserId, ProgramId, Title, BankName, ProgramName, Amount, TermMonths, PaymentType, RateMin, RateMax,
-                     MonthlyPaymentMin, MonthlyPaymentMax, FirstPaymentMin, FirstPaymentMax, LastPaymentMin, LastPaymentMax,
-                     OverpaymentMin, OverpaymentMax, CommissionAmount, TotalCostMin, TotalCostMax, CreatedAt, Comment)
+                INSERT INTO "Calculations"
+                    ("UserId", "ProgramId", "Title", "BankName", "ProgramName", "Amount", "TermMonths", "PaymentType", "RateMin", "RateMax",
+                     "MonthlyPaymentMin", "MonthlyPaymentMax", "FirstPaymentMin", "FirstPaymentMax", "LastPaymentMin", "LastPaymentMax",
+                     "OverpaymentMin", "OverpaymentMax", "CommissionAmount", "TotalCostMin", "TotalCostMax", "CreatedAt", "Comment")
                 VALUES
-                    ($userId, $programId, $title, $bankName, $programName, $amount, $termMonths, $paymentType, $rateMin, $rateMax,
-                     $monthlyMin, $monthlyMax, $firstMin, $firstMax, $lastMin, $lastMax,
-                     $overpayMin, $overpayMax, $commission, $totalCostMin, $totalCostMax, $createdAt, $comment);
-                SELECT last_insert_rowid();
+                    (@userId, @programId, @title, @bankName, @programName, @amount, @termMonths, @paymentType, @rateMin, @rateMax,
+                     @monthlyMin, @monthlyMax, @firstMin, @firstMax, @lastMin, @lastMax,
+                     @overpayMin, @overpayMax, @commission, @totalCostMin, @totalCostMax, @createdAt, @comment)
+                RETURNING "Id";
                 """;
-            cmd.Parameters.AddWithValue("$userId", (object?)calculation.UserId ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("$programId", (object?)calculation.ProgramId ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("$title", calculation.Title);
-            cmd.Parameters.AddWithValue("$bankName", calculation.BankName);
-            cmd.Parameters.AddWithValue("$programName", calculation.ProgramName);
-            cmd.Parameters.AddWithValue("$amount", DbValue.Money(calculation.Amount));
-            cmd.Parameters.AddWithValue("$termMonths", calculation.TermMonths);
-            cmd.Parameters.AddWithValue("$paymentType", calculation.PaymentType.ToString());
-            cmd.Parameters.AddWithValue("$rateMin", DbValue.Money(calculation.RateMin));
-            cmd.Parameters.AddWithValue("$rateMax", DbValue.Money(calculation.RateMax));
-            cmd.Parameters.AddWithValue("$monthlyMin", DbValue.Money(calculation.MonthlyPaymentMin));
-            cmd.Parameters.AddWithValue("$monthlyMax", DbValue.Money(calculation.MonthlyPaymentMax));
-            cmd.Parameters.AddWithValue("$firstMin", DbValue.Money(calculation.FirstPaymentMin));
-            cmd.Parameters.AddWithValue("$firstMax", DbValue.Money(calculation.FirstPaymentMax));
-            cmd.Parameters.AddWithValue("$lastMin", DbValue.Money(calculation.LastPaymentMin));
-            cmd.Parameters.AddWithValue("$lastMax", DbValue.Money(calculation.LastPaymentMax));
-            cmd.Parameters.AddWithValue("$overpayMin", DbValue.Money(calculation.OverpaymentMin));
-            cmd.Parameters.AddWithValue("$overpayMax", DbValue.Money(calculation.OverpaymentMax));
-            cmd.Parameters.AddWithValue("$commission", DbValue.Money(calculation.CommissionAmount));
-            cmd.Parameters.AddWithValue("$totalCostMin", DbValue.Money(calculation.TotalCostMin));
-            cmd.Parameters.AddWithValue("$totalCostMax", DbValue.Money(calculation.TotalCostMax));
-            cmd.Parameters.AddWithValue("$createdAt", DbValue.ToDb(calculation.CreatedAt));
-            cmd.Parameters.AddWithValue("$comment", calculation.Comment ?? string.Empty);
+            cmd.Parameters.AddWithValue("userId", (object?)calculation.UserId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("programId", (object?)calculation.ProgramId ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("title", calculation.Title);
+            cmd.Parameters.AddWithValue("bankName", calculation.BankName);
+            cmd.Parameters.AddWithValue("programName", calculation.ProgramName);
+            cmd.Parameters.AddWithValue("amount", calculation.Amount);
+            cmd.Parameters.AddWithValue("termMonths", calculation.TermMonths);
+            cmd.Parameters.AddWithValue("paymentType", calculation.PaymentType.ToString());
+            cmd.Parameters.AddWithValue("rateMin", calculation.RateMin);
+            cmd.Parameters.AddWithValue("rateMax", calculation.RateMax);
+            cmd.Parameters.AddWithValue("monthlyMin", calculation.MonthlyPaymentMin);
+            cmd.Parameters.AddWithValue("monthlyMax", calculation.MonthlyPaymentMax);
+            cmd.Parameters.AddWithValue("firstMin", calculation.FirstPaymentMin);
+            cmd.Parameters.AddWithValue("firstMax", calculation.FirstPaymentMax);
+            cmd.Parameters.AddWithValue("lastMin", calculation.LastPaymentMin);
+            cmd.Parameters.AddWithValue("lastMax", calculation.LastPaymentMax);
+            cmd.Parameters.AddWithValue("overpayMin", calculation.OverpaymentMin);
+            cmd.Parameters.AddWithValue("overpayMax", calculation.OverpaymentMax);
+            cmd.Parameters.AddWithValue("commission", calculation.CommissionAmount);
+            cmd.Parameters.AddWithValue("totalCostMin", calculation.TotalCostMin);
+            cmd.Parameters.AddWithValue("totalCostMax", calculation.TotalCostMax);
+            cmd.Parameters.AddWithValue("createdAt", DbValue.Date(calculation.CreatedAt));
+            cmd.Parameters.AddWithValue("comment", calculation.Comment ?? string.Empty);
             calculation.Id = Convert.ToInt32(cmd.ExecuteScalar());
         }
 
@@ -61,15 +61,15 @@ public sealed class CalculationRepository
             using var rowCmd = connection.CreateCommand();
             rowCmd.Transaction = tx;
             rowCmd.CommandText = """
-                INSERT INTO ScheduleRows (CalculationId, MonthNumber, Payment, PrincipalPart, InterestPart, RemainingDebt)
-                VALUES ($calcId, $month, $payment, $principal, $interest, $debt);
+                INSERT INTO "ScheduleRows" ("CalculationId", "MonthNumber", "Payment", "PrincipalPart", "InterestPart", "RemainingDebt")
+                VALUES (@calcId, @month, @payment, @principal, @interest, @debt);
                 """;
-            rowCmd.Parameters.AddWithValue("$calcId", calculation.Id);
-            rowCmd.Parameters.AddWithValue("$month", row.Month);
-            rowCmd.Parameters.AddWithValue("$payment", DbValue.Money(row.Payment));
-            rowCmd.Parameters.AddWithValue("$principal", DbValue.Money(row.PrincipalPart));
-            rowCmd.Parameters.AddWithValue("$interest", DbValue.Money(row.InterestPart));
-            rowCmd.Parameters.AddWithValue("$debt", DbValue.Money(row.RemainingDebt));
+            rowCmd.Parameters.AddWithValue("calcId", calculation.Id);
+            rowCmd.Parameters.AddWithValue("month", row.Month);
+            rowCmd.Parameters.AddWithValue("payment", row.Payment);
+            rowCmd.Parameters.AddWithValue("principal", row.PrincipalPart);
+            rowCmd.Parameters.AddWithValue("interest", row.InterestPart);
+            rowCmd.Parameters.AddWithValue("debt", row.RemainingDebt);
             rowCmd.ExecuteNonQuery();
         }
 
@@ -82,19 +82,19 @@ public sealed class CalculationRepository
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            SELECT c.Id, c.UserId, c.ProgramId, c.Title, c.BankName, c.ProgramName, c.Amount, c.TermMonths, c.PaymentType,
-                   c.RateMin, c.RateMax, c.MonthlyPaymentMin, c.MonthlyPaymentMax, c.FirstPaymentMin, c.FirstPaymentMax,
-                   c.LastPaymentMin, c.LastPaymentMax, c.OverpaymentMin, c.OverpaymentMax, c.CommissionAmount,
-                   c.TotalCostMin, c.TotalCostMax, c.CreatedAt, c.Comment,
-                   COALESCE(u.FullName, 'Система') AS UserName
-            FROM Calculations c
-            LEFT JOIN Users u ON u.Id = c.UserId
-            """ + (userId.HasValue ? " WHERE c.UserId = $userId" : string.Empty) + """
-            
-            ORDER BY c.CreatedAt DESC, c.Id DESC;
+            SELECT c."Id", c."UserId", c."ProgramId", c."Title", c."BankName", c."ProgramName", c."Amount", c."TermMonths", c."PaymentType",
+                   c."RateMin", c."RateMax", c."MonthlyPaymentMin", c."MonthlyPaymentMax", c."FirstPaymentMin", c."FirstPaymentMax",
+                   c."LastPaymentMin", c."LastPaymentMax", c."OverpaymentMin", c."OverpaymentMax", c."CommissionAmount",
+                   c."TotalCostMin", c."TotalCostMax", c."CreatedAt", c."Comment",
+                   COALESCE(u."FullName", 'Система') AS "UserName"
+            FROM "Calculations" c
+            LEFT JOIN "Users" u ON u."Id" = c."UserId"
+            """ + (userId.HasValue ? " WHERE c.\"UserId\" = @userId" : string.Empty) + """
+
+            ORDER BY c."CreatedAt" DESC, c."Id" DESC;
             """;
         if (userId.HasValue)
-            cmd.Parameters.AddWithValue("$userId", userId.Value);
+            cmd.Parameters.AddWithValue("userId", userId.Value);
 
         using var reader = cmd.ExecuteReader();
         var result = new List<Calculation>();
@@ -112,30 +112,32 @@ public sealed class CalculationRepository
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            SELECT Id, UserId, ProgramId, Title, BankName, ProgramName, Amount, TermMonths, PaymentType,
-                   RateMin, RateMax, MonthlyPaymentMin, MonthlyPaymentMax, FirstPaymentMin, FirstPaymentMax,
-                   LastPaymentMin, LastPaymentMax, OverpaymentMin, OverpaymentMax, CommissionAmount,
-                   TotalCostMin, TotalCostMax, CreatedAt, Comment
-            FROM Calculations
-            WHERE Id = $id;
+            SELECT c."Id", c."UserId", c."ProgramId", c."Title", c."BankName", c."ProgramName", c."Amount", c."TermMonths", c."PaymentType",
+                   c."RateMin", c."RateMax", c."MonthlyPaymentMin", c."MonthlyPaymentMax", c."FirstPaymentMin", c."FirstPaymentMax",
+                   c."LastPaymentMin", c."LastPaymentMax", c."OverpaymentMin", c."OverpaymentMax", c."CommissionAmount",
+                   c."TotalCostMin", c."TotalCostMax", c."CreatedAt", c."Comment",
+                   COALESCE(u."FullName", 'Система') AS "UserName"
+            FROM "Calculations" c
+            LEFT JOIN "Users" u ON u."Id" = c."UserId"
+            WHERE c."Id" = @id;
             """;
-        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("id", id);
         using var reader = cmd.ExecuteReader();
         if (!reader.Read())
             return null;
 
         var item = Map(reader);
+        item.UserName = DbValue.Text(reader, "UserName");
         reader.Close();
-        item.UserName = GetUserName(connection, item.UserId);
 
         using var rows = connection.CreateCommand();
         rows.CommandText = """
-            SELECT MonthNumber, Payment, PrincipalPart, InterestPart, RemainingDebt
-            FROM ScheduleRows
-            WHERE CalculationId = $id
-            ORDER BY MonthNumber;
+            SELECT "MonthNumber", "Payment", "PrincipalPart", "InterestPart", "RemainingDebt"
+            FROM "ScheduleRows"
+            WHERE "CalculationId" = @id
+            ORDER BY "MonthNumber";
             """;
-        rows.Parameters.AddWithValue("$id", id);
+        rows.Parameters.AddWithValue("id", id);
         using var rowReader = rows.ExecuteReader();
         while (rowReader.Read())
         {
@@ -156,21 +158,12 @@ public sealed class CalculationRepository
     {
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "DELETE FROM Calculations WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$id", id);
+        cmd.CommandText = "DELETE FROM \"Calculations\" WHERE \"Id\" = @id;";
+        cmd.Parameters.AddWithValue("id", id);
         return cmd.ExecuteNonQuery() > 0;
     }
 
-    private static string GetUserName(SqliteConnection connection, int? userId)
-    {
-        if (!userId.HasValue) return "Система";
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = "SELECT FullName FROM Users WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$id", userId.Value);
-        return Convert.ToString(cmd.ExecuteScalar()) ?? "Пользователь удалён";
-    }
-
-    private static Calculation Map(SqliteDataReader r) => new()
+    private static Calculation Map(NpgsqlDataReader r) => new()
     {
         Id = DbValue.Int(r, "Id"),
         UserId = DbValue.NullableInt(r, "UserId"),
@@ -194,7 +187,7 @@ public sealed class CalculationRepository
         CommissionAmount = DbValue.Decimal(r, "CommissionAmount"),
         TotalCostMin = DbValue.Decimal(r, "TotalCostMin"),
         TotalCostMax = DbValue.Decimal(r, "TotalCostMax"),
-        CreatedAt = DbValue.FromDb(DbValue.Text(r, "CreatedAt")),
+        CreatedAt = DbValue.Date(r, "CreatedAt"),
         Comment = DbValue.Text(r, "Comment")
     };
 }

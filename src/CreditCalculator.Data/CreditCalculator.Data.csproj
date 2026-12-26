@@ -7,6 +7,6 @@
     <ProjectReference Include="..\CreditCalculator.Core\CreditCalculator.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 </Project>

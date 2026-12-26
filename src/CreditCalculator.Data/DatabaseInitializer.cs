@@ -1,18 +1,29 @@
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using CreditCalculator.Core;
 
 namespace CreditCalculator.Data;
 
-/// <summary>Создание схемы базы данных и загрузка демонстрационных данных.</summary>
+/// <summary>Создание базы данных PostgreSQL, схемы и загрузка демонстрационных данных.</summary>
 public sealed class DatabaseInitializer
 {
     private readonly DatabaseContext _db;
 
     public DatabaseInitializer(DatabaseContext db) => _db = db;
 
-    public void Initialize(bool seedDemoData = true)
+    public void Initialize(bool seedDemoData = true, bool reset = false)
     {
+        EnsureDatabaseExists();
+
         using var connection = _db.CreateConnection();
+
+        if (reset)
+        {
+            using var drop = connection.CreateCommand();
+            drop.CommandText = """
+                DROP TABLE IF EXISTS "ScheduleRows", "Calculations", "CreditPrograms", "Banks", "Users", "Roles" CASCADE;
+                """;
+            drop.ExecuteNonQuery();
+        }
 
         using (var command = connection.CreateCommand())
         {
@@ -27,10 +38,40 @@ public sealed class DatabaseInitializer
         SeedBanksAndPrograms(connection);
     }
 
-    private static void SeedRolesAndUsers(SqliteConnection connection)
+    private void EnsureDatabaseExists()
+    {
+        var builder = new NpgsqlConnectionStringBuilder(_db.ConnectionString);
+        var database = string.IsNullOrWhiteSpace(builder.Database) ? "credit_calculator" : builder.Database!;
+        builder.Database = "postgres";
+        builder.Pooling = false;
+
+        using var admin = new NpgsqlConnection(builder.ConnectionString);
+        admin.Open();
+
+        using (var check = admin.CreateCommand())
+        {
+            check.CommandText = "SELECT 1 FROM pg_database WHERE datname = @name;";
+            check.Parameters.AddWithValue("name", database);
+            if (check.ExecuteScalar() is not null)
+                return;
+        }
+
+        using var create = admin.CreateCommand();
+        create.CommandText = "CREATE DATABASE \"" + database.Replace("\"", "\"\"") + "\" ENCODING 'UTF8';";
+        try
+        {
+            create.ExecuteNonQuery();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "42P04")
+        {
+            // База уже создана другим процессом — это нормально.
+        }
+    }
+
+    private static void SeedRolesAndUsers(NpgsqlConnection connection)
     {
         using var check = connection.CreateCommand();
-        check.CommandText = "SELECT COUNT(*) FROM Users;";
+        check.CommandText = "SELECT COUNT(*) FROM \"Users\";";
         if (Convert.ToInt32(check.ExecuteScalar()) > 0)
             return;
 
@@ -40,10 +81,11 @@ public sealed class DatabaseInitializer
         {
             roles.Transaction = tx;
             roles.CommandText = """
-                INSERT OR IGNORE INTO Roles (Code, Name) VALUES
+                INSERT INTO "Roles" ("Code", "Name") VALUES
                     ('Admin', 'Администратор'),
                     ('Manager', 'Менеджер'),
-                    ('Client', 'Клиент');
+                    ('Client', 'Клиент')
+                ON CONFLICT ("Code") DO NOTHING;
                 """;
             roles.ExecuteNonQuery();
         }
@@ -61,25 +103,25 @@ public sealed class DatabaseInitializer
             using var cmd = connection.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO Users (Login, PasswordHash, Salt, FullName, RoleId, IsActive, CreatedAt)
-                VALUES ($login, $hash, $salt, $fullName, (SELECT Id FROM Roles WHERE Code = $roleCode), 1, $createdAt);
+                INSERT INTO "Users" ("Login", "PasswordHash", "Salt", "FullName", "RoleId", "IsActive", "CreatedAt")
+                VALUES (@login, @hash, @salt, @fullName, (SELECT "Id" FROM "Roles" WHERE "Code" = @roleCode), TRUE, @createdAt);
                 """;
-            cmd.Parameters.AddWithValue("$login", user.Login);
-            cmd.Parameters.AddWithValue("$hash", hash);
-            cmd.Parameters.AddWithValue("$salt", salt);
-            cmd.Parameters.AddWithValue("$fullName", user.FullName);
-            cmd.Parameters.AddWithValue("$roleCode", user.RoleCode);
-            cmd.Parameters.AddWithValue("$createdAt", DbValue.ToDb(DateTime.Now));
+            cmd.Parameters.AddWithValue("login", user.Login);
+            cmd.Parameters.AddWithValue("hash", hash);
+            cmd.Parameters.AddWithValue("salt", salt);
+            cmd.Parameters.AddWithValue("fullName", user.FullName);
+            cmd.Parameters.AddWithValue("roleCode", user.RoleCode);
+            cmd.Parameters.AddWithValue("createdAt", DbValue.Date(DateTime.Now));
             cmd.ExecuteNonQuery();
         }
 
         tx.Commit();
     }
 
-    private static void SeedBanksAndPrograms(SqliteConnection connection)
+    private static void SeedBanksAndPrograms(NpgsqlConnection connection)
     {
         using var check = connection.CreateCommand();
-        check.CommandText = "SELECT COUNT(*) FROM CreditPrograms;";
+        check.CommandText = "SELECT COUNT(*) FROM \"CreditPrograms\";";
         if (Convert.ToInt32(check.ExecuteScalar()) > 0)
             return;
 
@@ -97,18 +139,20 @@ public sealed class DatabaseInitializer
             ("ПАО «МТС Банк»", "№ 2268", "https://www.mtsbank.ru")
         };
 
+        var bankIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var bank in banks)
         {
             using var cmd = connection.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO Banks (Name, LicenseNumber, Website, City, IsActive)
-                VALUES ($name, $license, $website, 'Пермь', 1);
+                INSERT INTO "Banks" ("Name", "LicenseNumber", "Website", "City", "IsActive")
+                VALUES (@name, @license, @website, 'Пермь', TRUE)
+                RETURNING "Id";
                 """;
-            cmd.Parameters.AddWithValue("$name", bank.Name);
-            cmd.Parameters.AddWithValue("$license", bank.License);
-            cmd.Parameters.AddWithValue("$website", bank.Website);
-            cmd.ExecuteNonQuery();
+            cmd.Parameters.AddWithValue("name", bank.Name);
+            cmd.Parameters.AddWithValue("license", bank.License);
+            cmd.Parameters.AddWithValue("website", bank.Website);
+            bankIds[bank.Name] = Convert.ToInt32(cmd.ExecuteScalar());
         }
 
         var programs = new (string Bank, string Name, ProgramType Type, decimal RateMin, decimal RateMax,
@@ -161,121 +205,124 @@ public sealed class DatabaseInitializer
             using var cmd = connection.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO CreditPrograms
-                    (BankId, Name, ProgramType, RateMin, RateMax, MinAmount, MaxAmount, MinTermMonths, MaxTermMonths,
-                     CommissionPercent, InsuranceRequired, WebsiteUrl, IsActive, UpdatedAt, Notes)
+                INSERT INTO "CreditPrograms"
+                    ("BankId", "Name", "ProgramType", "RateMin", "RateMax", "MinAmount", "MaxAmount", "MinTermMonths", "MaxTermMonths",
+                     "CommissionPercent", "InsuranceRequired", "WebsiteUrl", "IsActive", "UpdatedAt", "Notes")
                 VALUES
-                    ((SELECT Id FROM Banks WHERE Name = $bank), $name, $type, $rateMin, $rateMax, $minAmount, $maxAmount,
-                     $minTerm, $maxTerm, $commission, $insurance, $url, 1, $updatedAt, $notes);
+                    (@bankId, @name, @type, @rateMin, @rateMax, @minAmount, @maxAmount, @minTerm, @maxTerm,
+                     @commission, @insurance, @url, TRUE, @updatedAt, @notes);
                 """;
-            cmd.Parameters.AddWithValue("$bank", p.Bank);
-            cmd.Parameters.AddWithValue("$name", p.Name);
-            cmd.Parameters.AddWithValue("$type", p.Type.ToString());
-            cmd.Parameters.AddWithValue("$rateMin", DbValue.Money(p.RateMin));
-            cmd.Parameters.AddWithValue("$rateMax", DbValue.Money(p.RateMax));
-            cmd.Parameters.AddWithValue("$minAmount", DbValue.Money(p.MinAmount));
-            cmd.Parameters.AddWithValue("$maxAmount", DbValue.Money(p.MaxAmount));
-            cmd.Parameters.AddWithValue("$minTerm", p.MinTerm);
-            cmd.Parameters.AddWithValue("$maxTerm", p.MaxTerm);
-            cmd.Parameters.AddWithValue("$commission", DbValue.Money(p.Commission));
-            cmd.Parameters.AddWithValue("$insurance", p.Insurance ? 1 : 0);
-            cmd.Parameters.AddWithValue("$url", p.Url);
-            cmd.Parameters.AddWithValue("$updatedAt", DbValue.ToDb(DateTime.Now));
-            cmd.Parameters.AddWithValue("$notes", p.Notes);
+            cmd.Parameters.AddWithValue("bankId", bankIds[p.Bank]);
+            cmd.Parameters.AddWithValue("name", p.Name);
+            cmd.Parameters.AddWithValue("type", p.Type.ToString());
+            cmd.Parameters.AddWithValue("rateMin", p.RateMin);
+            cmd.Parameters.AddWithValue("rateMax", p.RateMax);
+            cmd.Parameters.AddWithValue("minAmount", p.MinAmount);
+            cmd.Parameters.AddWithValue("maxAmount", p.MaxAmount);
+            cmd.Parameters.AddWithValue("minTerm", p.MinTerm);
+            cmd.Parameters.AddWithValue("maxTerm", p.MaxTerm);
+            cmd.Parameters.AddWithValue("commission", p.Commission);
+            cmd.Parameters.AddWithValue("insurance", p.Insurance);
+            cmd.Parameters.AddWithValue("url", p.Url);
+            cmd.Parameters.AddWithValue("updatedAt", DbValue.Date(DateTime.Now));
+            cmd.Parameters.AddWithValue("notes", p.Notes);
             cmd.ExecuteNonQuery();
         }
 
         tx.Commit();
     }
 
-    private const string SchemaSql = """
-        CREATE TABLE IF NOT EXISTS Roles (
-            Id      INTEGER PRIMARY KEY AUTOINCREMENT,
-            Code    TEXT NOT NULL UNIQUE,
-            Name    TEXT NOT NULL
+    public const string SchemaSql = """
+        CREATE TABLE IF NOT EXISTS "Roles" (
+            "Id"    INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            "Code"  TEXT NOT NULL UNIQUE,
+            "Name"  TEXT NOT NULL
         );
 
-        CREATE TABLE IF NOT EXISTS Users (
-            Id            INTEGER PRIMARY KEY AUTOINCREMENT,
-            Login         TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            PasswordHash  TEXT NOT NULL,
-            Salt          TEXT NOT NULL,
-            FullName      TEXT NOT NULL,
-            RoleId        INTEGER NOT NULL REFERENCES Roles(Id) ON DELETE RESTRICT,
-            IsActive      INTEGER NOT NULL DEFAULT 1 CHECK (IsActive IN (0, 1)),
-            CreatedAt     TEXT NOT NULL
+        CREATE TABLE IF NOT EXISTS "Users" (
+            "Id"            INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            "Login"         TEXT NOT NULL,
+            "PasswordHash"  TEXT NOT NULL,
+            "Salt"          TEXT NOT NULL,
+            "FullName"      TEXT NOT NULL,
+            "RoleId"        INTEGER NOT NULL REFERENCES "Roles"("Id") ON DELETE RESTRICT,
+            "IsActive"      BOOLEAN NOT NULL DEFAULT TRUE,
+            "CreatedAt"     TIMESTAMP NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "UX_Users_Login_Lower" ON "Users" (LOWER("Login"));
+
+        CREATE TABLE IF NOT EXISTS "Banks" (
+            "Id"             INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            "Name"           TEXT NOT NULL,
+            "LicenseNumber"  TEXT NOT NULL DEFAULT '',
+            "Website"        TEXT NOT NULL DEFAULT '',
+            "City"           TEXT NOT NULL DEFAULT 'Пермь',
+            "IsActive"       BOOLEAN NOT NULL DEFAULT TRUE
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "UX_Banks_Name_Lower" ON "Banks" (LOWER("Name"));
+
+        CREATE TABLE IF NOT EXISTS "CreditPrograms" (
+            "Id"                 INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            "BankId"             INTEGER NOT NULL REFERENCES "Banks"("Id") ON DELETE CASCADE,
+            "Name"               TEXT NOT NULL,
+            "ProgramType"        TEXT NOT NULL CHECK ("ProgramType" IN ('Consumer', 'Auto', 'Mortgage', 'Refinance')),
+            "RateMin"            NUMERIC(5,2) NOT NULL CHECK ("RateMin" >= 0 AND "RateMin" <= 100),
+            "RateMax"            NUMERIC(5,2) NOT NULL CHECK ("RateMax" >= "RateMin" AND "RateMax" <= 100),
+            "MinAmount"          NUMERIC(14,2) NOT NULL CHECK ("MinAmount" > 0),
+            "MaxAmount"          NUMERIC(14,2) NOT NULL CHECK ("MaxAmount" >= "MinAmount"),
+            "MinTermMonths"      INTEGER NOT NULL CHECK ("MinTermMonths" BETWEEN 1 AND 360),
+            "MaxTermMonths"      INTEGER NOT NULL CHECK ("MaxTermMonths" >= "MinTermMonths" AND "MaxTermMonths" <= 360),
+            "CommissionPercent"  NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK ("CommissionPercent" BETWEEN 0 AND 100),
+            "InsuranceRequired"  BOOLEAN NOT NULL DEFAULT FALSE,
+            "WebsiteUrl"         TEXT NOT NULL DEFAULT '',
+            "IsActive"           BOOLEAN NOT NULL DEFAULT TRUE,
+            "UpdatedAt"          TIMESTAMP NOT NULL,
+            "Notes"              TEXT NOT NULL DEFAULT ''
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "UX_CreditPrograms_Bank_Name" ON "CreditPrograms" ("BankId", LOWER("Name"));
+
+        CREATE TABLE IF NOT EXISTS "Calculations" (
+            "Id"                    INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            "UserId"                INTEGER NULL REFERENCES "Users"("Id") ON DELETE SET NULL,
+            "ProgramId"             INTEGER NULL REFERENCES "CreditPrograms"("Id") ON DELETE SET NULL,
+            "Title"                 TEXT NOT NULL,
+            "BankName"              TEXT NOT NULL DEFAULT '',
+            "ProgramName"           TEXT NOT NULL DEFAULT '',
+            "Amount"                NUMERIC(14,2) NOT NULL CHECK ("Amount" > 0),
+            "TermMonths"            INTEGER NOT NULL CHECK ("TermMonths" BETWEEN 1 AND 360),
+            "PaymentType"           TEXT NOT NULL CHECK ("PaymentType" IN ('Annuity', 'Differentiated')),
+            "RateMin"               NUMERIC(5,2) NOT NULL,
+            "RateMax"               NUMERIC(5,2) NOT NULL,
+            "MonthlyPaymentMin"     NUMERIC(14,2) NOT NULL,
+            "MonthlyPaymentMax"     NUMERIC(14,2) NOT NULL,
+            "FirstPaymentMin"       NUMERIC(14,2) NOT NULL,
+            "FirstPaymentMax"       NUMERIC(14,2) NOT NULL,
+            "LastPaymentMin"        NUMERIC(14,2) NOT NULL,
+            "LastPaymentMax"        NUMERIC(14,2) NOT NULL,
+            "OverpaymentMin"        NUMERIC(14,2) NOT NULL,
+            "OverpaymentMax"        NUMERIC(14,2) NOT NULL,
+            "CommissionAmount"      NUMERIC(14,2) NOT NULL DEFAULT 0,
+            "TotalCostMin"          NUMERIC(14,2) NOT NULL,
+            "TotalCostMax"          NUMERIC(14,2) NOT NULL,
+            "CreatedAt"             TIMESTAMP NOT NULL,
+            "Comment"               TEXT NOT NULL DEFAULT ''
         );
 
-        CREATE TABLE IF NOT EXISTS Banks (
-            Id             INTEGER PRIMARY KEY AUTOINCREMENT,
-            Name           TEXT NOT NULL UNIQUE COLLATE NOCASE,
-            LicenseNumber  TEXT NOT NULL DEFAULT '',
-            Website        TEXT NOT NULL DEFAULT '',
-            City           TEXT NOT NULL DEFAULT 'Пермь',
-            IsActive       INTEGER NOT NULL DEFAULT 1 CHECK (IsActive IN (0, 1))
+        CREATE TABLE IF NOT EXISTS "ScheduleRows" (
+            "Id"              INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+            "CalculationId"   INTEGER NOT NULL REFERENCES "Calculations"("Id") ON DELETE CASCADE,
+            "MonthNumber"     INTEGER NOT NULL CHECK ("MonthNumber" > 0),
+            "Payment"         NUMERIC(14,2) NOT NULL,
+            "PrincipalPart"   NUMERIC(14,2) NOT NULL,
+            "InterestPart"    NUMERIC(14,2) NOT NULL,
+            "RemainingDebt"   NUMERIC(14,2) NOT NULL,
+            UNIQUE ("CalculationId", "MonthNumber")
         );
 
-        CREATE TABLE IF NOT EXISTS CreditPrograms (
-            Id                 INTEGER PRIMARY KEY AUTOINCREMENT,
-            BankId             INTEGER NOT NULL REFERENCES Banks(Id) ON DELETE CASCADE,
-            Name               TEXT NOT NULL,
-            ProgramType        TEXT NOT NULL CHECK (ProgramType IN ('Consumer', 'Auto', 'Mortgage', 'Refinance')),
-            RateMin            REAL NOT NULL CHECK (RateMin >= 0 AND RateMin <= 100),
-            RateMax            REAL NOT NULL CHECK (RateMax >= RateMin AND RateMax <= 100),
-            MinAmount          REAL NOT NULL CHECK (MinAmount > 0),
-            MaxAmount          REAL NOT NULL CHECK (MaxAmount >= MinAmount),
-            MinTermMonths      INTEGER NOT NULL CHECK (MinTermMonths BETWEEN 1 AND 360),
-            MaxTermMonths      INTEGER NOT NULL CHECK (MaxTermMonths >= MinTermMonths AND MaxTermMonths <= 360),
-            CommissionPercent  REAL NOT NULL DEFAULT 0 CHECK (CommissionPercent BETWEEN 0 AND 100),
-            InsuranceRequired  INTEGER NOT NULL DEFAULT 0 CHECK (InsuranceRequired IN (0, 1)),
-            WebsiteUrl         TEXT NOT NULL DEFAULT '',
-            IsActive           INTEGER NOT NULL DEFAULT 1 CHECK (IsActive IN (0, 1)),
-            UpdatedAt          TEXT NOT NULL,
-            Notes              TEXT NOT NULL DEFAULT '',
-            UNIQUE (BankId, Name)
-        );
-
-        CREATE TABLE IF NOT EXISTS Calculations (
-            Id                    INTEGER PRIMARY KEY AUTOINCREMENT,
-            UserId                INTEGER NULL REFERENCES Users(Id) ON DELETE SET NULL,
-            ProgramId             INTEGER NULL REFERENCES CreditPrograms(Id) ON DELETE SET NULL,
-            Title                 TEXT NOT NULL,
-            BankName              TEXT NOT NULL DEFAULT '',
-            ProgramName           TEXT NOT NULL DEFAULT '',
-            Amount                REAL NOT NULL CHECK (Amount > 0),
-            TermMonths            INTEGER NOT NULL CHECK (TermMonths BETWEEN 1 AND 360),
-            PaymentType           TEXT NOT NULL CHECK (PaymentType IN ('Annuity', 'Differentiated')),
-            RateMin               REAL NOT NULL,
-            RateMax               REAL NOT NULL,
-            MonthlyPaymentMin     REAL NOT NULL,
-            MonthlyPaymentMax     REAL NOT NULL,
-            FirstPaymentMin       REAL NOT NULL,
-            FirstPaymentMax       REAL NOT NULL,
-            LastPaymentMin        REAL NOT NULL,
-            LastPaymentMax        REAL NOT NULL,
-            OverpaymentMin        REAL NOT NULL,
-            OverpaymentMax        REAL NOT NULL,
-            CommissionAmount      REAL NOT NULL DEFAULT 0,
-            TotalCostMin          REAL NOT NULL,
-            TotalCostMax          REAL NOT NULL,
-            CreatedAt             TEXT NOT NULL,
-            Comment               TEXT NOT NULL DEFAULT ''
-        );
-
-        CREATE TABLE IF NOT EXISTS ScheduleRows (
-            Id              INTEGER PRIMARY KEY AUTOINCREMENT,
-            CalculationId   INTEGER NOT NULL REFERENCES Calculations(Id) ON DELETE CASCADE,
-            MonthNumber     INTEGER NOT NULL CHECK (MonthNumber > 0),
-            Payment         REAL NOT NULL,
-            PrincipalPart   REAL NOT NULL,
-            InterestPart    REAL NOT NULL,
-            RemainingDebt   REAL NOT NULL,
-            UNIQUE (CalculationId, MonthNumber)
-        );
-
-        CREATE INDEX IF NOT EXISTS IX_CreditPrograms_BankId ON CreditPrograms(BankId);
-        CREATE INDEX IF NOT EXISTS IX_Calculations_UserId ON Calculations(UserId);
-        CREATE INDEX IF NOT EXISTS IX_Calculations_CreatedAt ON Calculations(CreatedAt);
-        CREATE INDEX IF NOT EXISTS IX_ScheduleRows_CalculationId ON ScheduleRows(CalculationId);
+        CREATE INDEX IF NOT EXISTS "IX_CreditPrograms_BankId" ON "CreditPrograms"("BankId");
+        CREATE INDEX IF NOT EXISTS "IX_Calculations_UserId" ON "Calculations"("UserId");
+        CREATE INDEX IF NOT EXISTS "IX_Calculations_CreatedAt" ON "Calculations"("CreatedAt");
+        CREATE INDEX IF NOT EXISTS "IX_ScheduleRows_CalculationId" ON "ScheduleRows"("CalculationId");
+        CREATE INDEX IF NOT EXISTS "IX_Calculations_ProgramId" ON "Calculations"("ProgramId");
         """;
 }

@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+using Npgsql;
 using CreditCalculator.Core;
 
 namespace CreditCalculator.Data;
@@ -15,7 +15,7 @@ public sealed class UserRepository
             return AuthResult.Fail("Введите логин и пароль.");
 
         using var connection = _db.CreateConnection();
-        var user = GetByLogin(connection, login.Trim());
+        var user = GetByLogin(connection, null, login.Trim());
         if (user is null)
             return AuthResult.Fail("Неверный логин или пароль.");
 
@@ -33,10 +33,10 @@ public sealed class UserRepository
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
-            SELECT u.Id, u.Login, u.PasswordHash, u.Salt, u.FullName, u.RoleId, u.IsActive, u.CreatedAt, r.Code AS RoleCode
-            FROM Users u
-            JOIN Roles r ON r.Id = u.RoleId
-            ORDER BY u.FullName COLLATE NOCASE;
+            SELECT u."Id", u."Login", u."PasswordHash", u."Salt", u."FullName", u."RoleId", u."IsActive", u."CreatedAt", r."Code" AS "RoleCode"
+            FROM "Users" u
+            JOIN "Roles" r ON r."Id" = u."RoleId"
+            ORDER BY LOWER(u."FullName");
             """;
         using var reader = cmd.ExecuteReader();
         var result = new List<User>();
@@ -48,16 +48,7 @@ public sealed class UserRepository
     public User? GetById(int id)
     {
         using var connection = _db.CreateConnection();
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT u.Id, u.Login, u.PasswordHash, u.Salt, u.FullName, u.RoleId, u.IsActive, u.CreatedAt, r.Code AS RoleCode
-            FROM Users u
-            JOIN Roles r ON r.Id = u.RoleId
-            WHERE u.Id = $id;
-            """;
-        cmd.Parameters.AddWithValue("$id", id);
-        using var reader = cmd.ExecuteReader();
-        return reader.Read() ? Map(reader) : null;
+        return GetById(connection, null, id);
     }
 
     public User Add(User user, string password)
@@ -67,10 +58,10 @@ public sealed class UserRepository
         InputValidator.ValidatePassword(password);
 
         using var connection = _db.CreateConnection();
-        if (GetByLogin(connection, user.Login.Trim()) is not null)
+        if (GetByLogin(connection, null, user.Login.Trim()) is not null)
             throw new ValidationException($"Пользователь с логином «{user.Login.Trim()}» уже существует.");
 
-        var roleId = GetRoleId(connection, user.Role);
+        var roleId = GetRoleId(connection, null, user.Role);
         var (hash, salt) = PasswordHasher.HashPassword(password);
         user.Login = user.Login.Trim();
         user.FullName = user.FullName.Trim();
@@ -79,21 +70,28 @@ public sealed class UserRepository
         user.RoleId = roleId;
         user.CreatedAt = DateTime.Now;
 
-        using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            INSERT INTO Users (Login, PasswordHash, Salt, FullName, RoleId, IsActive, CreatedAt)
-            VALUES ($login, $hash, $salt, $fullName, $roleId, $isActive, $createdAt);
-            SELECT last_insert_rowid();
-            """;
-        cmd.Parameters.AddWithValue("$login", user.Login);
-        cmd.Parameters.AddWithValue("$hash", hash);
-        cmd.Parameters.AddWithValue("$salt", salt);
-        cmd.Parameters.AddWithValue("$fullName", user.FullName);
-        cmd.Parameters.AddWithValue("$roleId", roleId);
-        cmd.Parameters.AddWithValue("$isActive", user.IsActive ? 1 : 0);
-        cmd.Parameters.AddWithValue("$createdAt", DbValue.ToDb(user.CreatedAt));
-        user.Id = Convert.ToInt32(cmd.ExecuteScalar());
-        return user;
+        try
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.CommandText = """
+                INSERT INTO "Users" ("Login", "PasswordHash", "Salt", "FullName", "RoleId", "IsActive", "CreatedAt")
+                VALUES (@login, @hash, @salt, @fullName, @roleId, @isActive, @createdAt)
+                RETURNING "Id";
+                """;
+            cmd.Parameters.AddWithValue("login", user.Login);
+            cmd.Parameters.AddWithValue("hash", hash);
+            cmd.Parameters.AddWithValue("salt", salt);
+            cmd.Parameters.AddWithValue("fullName", user.FullName);
+            cmd.Parameters.AddWithValue("roleId", roleId);
+            cmd.Parameters.AddWithValue("isActive", user.IsActive);
+            cmd.Parameters.AddWithValue("createdAt", DbValue.Date(user.CreatedAt));
+            user.Id = Convert.ToInt32(cmd.ExecuteScalar());
+            return user;
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            throw new ValidationException($"Пользователь с логином «{user.Login}» уже существует.");
+        }
     }
 
     public void Update(User user)
@@ -115,21 +113,28 @@ public sealed class UserRepository
             (user.Role != UserRole.Admin || !user.IsActive) && CountActiveAdmins(connection, tx) <= 1)
             throw new ValidationException("Нельзя заблокировать или лишить прав последнего активного администратора.");
 
-        using var cmd = connection.CreateCommand();
-        cmd.Transaction = tx;
-        cmd.CommandText = """
-            UPDATE Users
-            SET Login = $login, FullName = $fullName, RoleId = $roleId, IsActive = $isActive
-            WHERE Id = $id;
-            """;
-        cmd.Parameters.AddWithValue("$login", user.Login.Trim());
-        cmd.Parameters.AddWithValue("$fullName", user.FullName.Trim());
-        cmd.Parameters.AddWithValue("$roleId", GetRoleId(connection, tx, user.Role));
-        cmd.Parameters.AddWithValue("$isActive", user.IsActive ? 1 : 0);
-        cmd.Parameters.AddWithValue("$id", user.Id);
-        cmd.ExecuteNonQuery();
+        try
+        {
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                UPDATE "Users"
+                SET "Login" = @login, "FullName" = @fullName, "RoleId" = @roleId, "IsActive" = @isActive
+                WHERE "Id" = @id;
+                """;
+            cmd.Parameters.AddWithValue("login", user.Login.Trim());
+            cmd.Parameters.AddWithValue("fullName", user.FullName.Trim());
+            cmd.Parameters.AddWithValue("roleId", GetRoleId(connection, tx, user.Role));
+            cmd.Parameters.AddWithValue("isActive", user.IsActive);
+            cmd.Parameters.AddWithValue("id", user.Id);
+            cmd.ExecuteNonQuery();
+            tx.Commit();
+        }
+        catch (PostgresException ex) when (ex.SqlState == "23505")
+        {
+            throw new ValidationException($"Пользователь с логином «{user.Login.Trim()}» уже существует.");
+        }
 
-        tx.Commit();
         user.Login = user.Login.Trim();
         user.FullName = user.FullName.Trim();
     }
@@ -146,9 +151,9 @@ public sealed class UserRepository
 
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "UPDATE Users SET IsActive = $active WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$active", isActive ? 1 : 0);
-        cmd.Parameters.AddWithValue("$id", userId);
+        cmd.CommandText = "UPDATE \"Users\" SET \"IsActive\" = @active WHERE \"Id\" = @id;";
+        cmd.Parameters.AddWithValue("active", isActive);
+        cmd.Parameters.AddWithValue("id", userId);
         cmd.ExecuteNonQuery();
         tx.Commit();
     }
@@ -160,10 +165,10 @@ public sealed class UserRepository
 
         using var connection = _db.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = "UPDATE Users SET PasswordHash = $hash, Salt = $salt WHERE Id = $id;";
-        cmd.Parameters.AddWithValue("$hash", hash);
-        cmd.Parameters.AddWithValue("$salt", salt);
-        cmd.Parameters.AddWithValue("$id", userId);
+        cmd.CommandText = "UPDATE \"Users\" SET \"PasswordHash\" = @hash, \"Salt\" = @salt WHERE \"Id\" = @id;";
+        cmd.Parameters.AddWithValue("hash", hash);
+        cmd.Parameters.AddWithValue("salt", salt);
+        cmd.Parameters.AddWithValue("id", userId);
         if (cmd.ExecuteNonQuery() == 0)
             throw new ValidationException("Пользователь не найден.");
     }
@@ -174,67 +179,62 @@ public sealed class UserRepository
         return CountActiveAdmins(connection, null);
     }
 
-    private static int CountActiveAdmins(SqliteConnection connection, SqliteTransaction? tx)
+    private static int CountActiveAdmins(NpgsqlConnection connection, NpgsqlTransaction? tx)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT COUNT(*) FROM Users u
-            JOIN Roles r ON r.Id = u.RoleId
-            WHERE r.Code = 'Admin' AND u.IsActive = 1;
+            SELECT COUNT(*) FROM "Users" u
+            JOIN "Roles" r ON r."Id" = u."RoleId"
+            WHERE r."Code" = 'Admin' AND u."IsActive" = TRUE;
             """;
         return Convert.ToInt32(cmd.ExecuteScalar());
     }
 
-    private static User? GetByLogin(SqliteConnection connection, string login)
-        => GetByLogin(connection, null, login);
-
-    private static User? GetByLogin(SqliteConnection connection, SqliteTransaction? tx, string login)
+    private static User? GetByLogin(NpgsqlConnection connection, NpgsqlTransaction? tx, string login)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT u.Id, u.Login, u.PasswordHash, u.Salt, u.FullName, u.RoleId, u.IsActive, u.CreatedAt, r.Code AS RoleCode
-            FROM Users u
-            JOIN Roles r ON r.Id = u.RoleId
-            WHERE u.Login = $login COLLATE NOCASE;
+            SELECT u."Id", u."Login", u."PasswordHash", u."Salt", u."FullName", u."RoleId", u."IsActive", u."CreatedAt", r."Code" AS "RoleCode"
+            FROM "Users" u
+            JOIN "Roles" r ON r."Id" = u."RoleId"
+            WHERE LOWER(u."Login") = LOWER(@login)
+            LIMIT 1;
             """;
-        cmd.Parameters.AddWithValue("$login", login);
+        cmd.Parameters.AddWithValue("login", login);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? Map(reader) : null;
     }
 
-    private static User? GetById(SqliteConnection connection, SqliteTransaction? tx, int id)
+    private static User? GetById(NpgsqlConnection connection, NpgsqlTransaction? tx, int id)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = """
-            SELECT u.Id, u.Login, u.PasswordHash, u.Salt, u.FullName, u.RoleId, u.IsActive, u.CreatedAt, r.Code AS RoleCode
-            FROM Users u
-            JOIN Roles r ON r.Id = u.RoleId
-            WHERE u.Id = $id;
+            SELECT u."Id", u."Login", u."PasswordHash", u."Salt", u."FullName", u."RoleId", u."IsActive", u."CreatedAt", r."Code" AS "RoleCode"
+            FROM "Users" u
+            JOIN "Roles" r ON r."Id" = u."RoleId"
+            WHERE u."Id" = @id;
             """;
-        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("id", id);
         using var reader = cmd.ExecuteReader();
         return reader.Read() ? Map(reader) : null;
     }
 
-    private static int GetRoleId(SqliteConnection connection, UserRole role)
-        => GetRoleId(connection, null, role);
-
-    private static int GetRoleId(SqliteConnection connection, SqliteTransaction? tx, UserRole role)
+    private static int GetRoleId(NpgsqlConnection connection, NpgsqlTransaction? tx, UserRole role)
     {
         using var cmd = connection.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = "SELECT Id FROM Roles WHERE Code = $code;";
-        cmd.Parameters.AddWithValue("$code", role.ToString());
+        cmd.CommandText = "SELECT \"Id\" FROM \"Roles\" WHERE \"Code\" = @code;";
+        cmd.Parameters.AddWithValue("code", role.ToString());
         var value = cmd.ExecuteScalar();
         if (value is null || value is DBNull)
             throw new ValidationException($"Роль «{role}» не найдена в справочнике.");
         return Convert.ToInt32(value);
     }
 
-    private static User Map(SqliteDataReader reader) => new()
+    private static User Map(NpgsqlDataReader reader) => new()
     {
         Id = DbValue.Int(reader, "Id"),
         Login = DbValue.Text(reader, "Login"),
@@ -244,6 +244,6 @@ public sealed class UserRepository
         RoleId = DbValue.Int(reader, "RoleId"),
         Role = EnumDisplay.ParseRole(DbValue.Text(reader, "RoleCode")),
         IsActive = DbValue.Bool(reader, "IsActive"),
-        CreatedAt = DbValue.FromDb(DbValue.Text(reader, "CreatedAt"))
+        CreatedAt = DbValue.Date(reader, "CreatedAt")
     };
 }
